@@ -1,4 +1,8 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Copyright (C) 2025 MediaTek Inc.
+#
 # Usage:
 # - enable: ./mt76_sns_dump.sh &
 # - disable: killall mt76_sns_dump.sh
@@ -11,16 +15,162 @@ do_cmd() {
     echo ""
 }
 
+# cat a mt76 debugfs file of every phy: cat_each_phy <relative path under phyX>
+cat_each_phy() {
+    local f first=1
+    for f in /sys/kernel/debug/ieee80211/phy*/$1; do
+        [ -f "$f" ] || continue
+        # sleep 1s between files (not before the first one)
+        [ "$first" = "1" ] || sleep 1
+        first=0
+        do_cmd "cat $f"
+    done
+}
+
+# ---- get_uboot_env_emmc ---------------------------------------------------
+# Corresponds to `uci show ubootenv`: extract dev offset envsize secsize
+# numsec and join them into a config string in order.
+get_uboot_env_emmc() {
+	e_dev=''; e_offset=''; e_envsize=''; e_secsize=''; e_numsec=''
+	while IFS= read -r line; do
+		case "$line" in
+			ubootenv.*=*)
+				key=${line%%=*}
+				key=${key##*.}
+				val=${line#*=}
+				val=${val#\'}; val=${val%\'}
+				case "$key" in
+					dev)     e_dev=$val ;;
+					offset)  e_offset=$val ;;
+					envsize) e_envsize=$val ;;
+					secsize) e_secsize=$val ;;
+					numsec)  e_numsec=$val ;;
+				esac
+				;;
+		esac
+	done <<-EOF
+	$(uci show ubootenv 2>/dev/null)
+	EOF
+
+	config=''
+	for v in "$e_dev" "$e_offset" "$e_envsize" "$e_secsize" "$e_numsec"; do
+		[ -n "$v" ] || continue
+		if [ -n "$config" ]; then
+			config="$config $v"
+		else
+			config="$v"
+		fi
+	done
+
+	[ -n "$config" ] || return 1
+	printf '%s' "$config"
+}
+
+# ---- get_uboot_env_ubi ----------------------------------------------------
+# $1: ubi part_num, $2: flash_sector_size
+# Scan /sys/class/ubi/ubi<N>/ubi<N>_* for volumes whose name contains ubootenv
+get_uboot_env_ubi() {
+	part_num=$1
+	flash_sector_size=$2
+	config=''
+
+	for p in $(ls "/sys/class/ubi/ubi${part_num}" 2>/dev/null | grep "ubi${part_num}_"); do
+		name=$(cat "/sys/class/ubi/ubi${part_num}/${p}/name" 2>/dev/null)
+		case "$name" in
+			*ubootenv*)
+				# Handle redundant ubootenv (ubootenv, ubootenv2) multi-line case
+				if [ -n "$config" ]; then
+					config="$config
+/dev/${p} 0x0000 0x20000 ${flash_sector_size}"
+				else
+					config="/dev/${p} 0x0000 0x20000 ${flash_sector_size}"
+				fi
+				;;
+		esac
+	done
+
+	[ -n "$config" ] || return 1
+	printf '%s' "$config"
+}
+
+# ---- get_uboot_env --------------------------------------------------------
+get_uboot_env() {
+	if [ -e /dev/mmcblk0 ]; then
+		get_uboot_env_emmc
+		return $?
+	fi
+
+	uboot_line=$(grep '"u-boot-env"' /proc/mtd 2>/dev/null)
+	ubi_line=$(grep '"ubi"' /proc/mtd 2>/dev/null)
+
+	if [ -z "$uboot_line" ]; then
+		# Full UBI
+		[ -n "$ubi_line" ] || return 1
+		# e.g. mtd5: 07f80000 00020000 "ubi"
+		part_num=$(echo "$ubi_line" | sed -n 's/^mtd\([0-9]*\):.*/\1/p')
+		size2=$(echo "$ubi_line" | awk '{print $3}')
+		[ -n "$part_num" ] && [ -n "$size2" ] || return 1
+		get_uboot_env_ubi "$part_num" "0x$size2"
+		return $?
+	else
+		# NMBM
+		# e.g. mtd0: 00080000 00020000 "u-boot-env"
+		partition=$(echo "$uboot_line" | awk -F: '{print $1}')
+		size2=$(echo "$uboot_line" | awk '{print $3}')
+		[ -n "$partition" ] && [ -n "$size2" ] || return 1
+		printf '/dev/%s 0x0000 0x20000 0x%s' "$partition" "$size2"
+		return 0
+	fi
+}
+
+# ---- gen_fw_env_config ----------------------------------------------------
+gen_fw_env_config() {
+	config=$(get_uboot_env)
+	[ -n "$config" ] || return 1
+	echo "$config" > /etc/fw_env.config
+	return 0
+}
+
+# ---- get_bootfile ---------------------------------------------------------
+get_bootfile() {
+	config_generated=0
+
+	if [ ! -e /etc/fw_env.config ]; then
+		gen_fw_env_config || return 1
+		config_generated=1
+	fi
+
+	bootfile=$(fw_printenv bootfile 2>/dev/null)
+	case "$bootfile" in
+		*bootfile=*) ;;
+		*)
+			# Might have bad CRC, generate our own fw_env.config
+			if [ "$config_generated" = "1" ]; then
+				return 1
+			fi
+			gen_fw_env_config || return 1
+			bootfile=$(fw_printenv bootfile 2>/dev/null)
+			case "$bootfile" in
+				*bootfile=*) ;;
+				*) return 1 ;;
+			esac
+			;;
+	esac
+
+	# Print the output returned by `fw_printenv bootfile`
+	echo "$bootfile"
+	return 0
+}
+
 dump_board_info() {
+    echo "command timeout: $command_timeout"
     # get bootfile name
-    part=$(cat /proc/mtd | grep "u-boot-env" | cut -d ":" -f 1)
-    part_size=$(cat /proc/mtd | grep "u-boot-env" | cut -d " " -f 3)
-    echo "/dev/${part} 0x0000 0x20000 0x${part_size}" > /etc/fw_env.config
-    do_cmd "fw_printenv bootfile"
+    do_cmd "get_bootfile"
 
     do_cmd "uname -a"
     do_cmd "lspci"
-    do_cmd "cat /sys/kernel/debug/ieee80211/phy0/mt76/fw_version"
+    cat_each_phy mt76/fw_version
+    cat_each_phy mt76/eeprom_mode
     do_cmd "cat /etc/config/wireless"
     do_cmd "cat /etc/config/network"
     do_cmd "iw dev"
@@ -28,14 +178,12 @@ dump_board_info() {
 }
 
 dump_link_sta_info() {
-    local phy="/sys/kernel/debug/ieee80211/phy0"
+    local phy
 
-    iw dev | awk '
-    $1 == "Interface" {iface=$2}
-    $1 == "type" {print iface, $2}
-    ' | while read iface type; do
-        [ "$type" = "AP" ] || continue
-
+    for phy in /sys/kernel/debug/ieee80211/phy*; do
+    [ -d "$phy" ] || continue
+    echo "=== $(basename "$phy") ==="
+    ls $phy | grep netdev | awk -F ':' '{print $2}'| while read iface; do
         local base="${phy}/netdev:${iface}"
         [ -d "$base" ] || { echo "[skip] ${base} not found"; continue; }
 
@@ -63,19 +211,22 @@ dump_link_sta_info() {
             done
         done
     done
+    done
 }
 
 dump_mt76_links_info() {
-    local phy="/sys/kernel/debug/ieee80211/phy0"
+    local phy f rel
 
-    [ -d "$phy" ] || { echo "[error] $phy not found"; return; }
+    for phy in /sys/kernel/debug/ieee80211/phy*; do
+        [ -d "$phy" ] || continue
 
-    for f in "$phy"/*/mt76_links_info; do
-        [ -f "$f" ] || continue
-        local rel="${f#$phy/}"
-        echo "$rel"
-        do_cmd "cat '$f'"
-        echo ""
+        for f in "$phy"/*/mt76_links_info; do
+            [ -f "$f" ] || continue
+            rel="${f#/sys/kernel/debug/ieee80211/}"
+            echo "$rel"
+            do_cmd "cat '$f'"
+            echo ""
+        done
     done
 }
 
@@ -97,46 +248,94 @@ dump_connection_info() {
     done
 }
 
+dump_per_vif_sta_info() {
+    for i in /sys/kernel/debug/ieee80211/phy*/*/stations/; do
+        [ -d "$i" ] || continue
+        iface=${i#*netdev:}
+        iface=${iface%%/*}
+        echo
+        echo -e "\033[1m$iface:\033[0m"
+        ls -1 $i
+        echo $iface total station count: `ls $i | wc -l`
+    done
+}
+
+dump_fw_timestamp() {
+    local phy val
+    for phy in /sys/kernel/debug/ieee80211/phy*/mt76; do
+        [ -f "$phy/regidx" ] || continue
+        echo 0x820eb37c > $phy/regidx
+        val=$(($(cat $phy/regval)))
+        echo "${phy%/mt76}: ${val%??????}.${val#${val%??????}} (1~2s tolerance)"
+    done
+}
+
 dump_token_info() {
-    do_cmd "cat /sys/kernel/debug/ieee80211/phy0/mt76/token"
+    cat_each_phy mt76/token
 }
 
 dump_ple_info() {
-    do_cmd "cat /sys/kernel/debug/ieee80211/phy0/mt76/ple_info"
+    local f
+    for f in /sys/kernel/debug/ieee80211/phy*/mt76/ple_info; do
+        [ -f "$f" ] || continue
+        [ -f "${f%ple_info}ple_query_cr" ] &&
+            echo $command_timeout > "${f%ple_info}ple_query_cr"
+        do_cmd "cat $f"
+    done
 }
 
 dump_pse_info() {
-    do_cmd "cat /sys/kernel/debug/ieee80211/phy0/mt76/pse_info"
+    cat_each_phy mt76/pse_info
 }
 
 dump_mib_info() {
-    do_cmd "cat /sys/kernel/debug/ieee80211/phy0/mt76/*/mibinfo"
+    cat_each_phy "mt76/mib_info*"
+    cat_each_phy "mt76/*/mibinfo"
 }
 
 dump_drop_stats() {
-    do_cmd "cat /sys/kernel/debug/ieee80211/phy0/mt76/tx_drop_stats"
-    do_cmd "cat /sys/kernel/debug/ieee80211/phy0/mt76/rx_drop_stats"
+    cat_each_phy mt76/tx_drop_stats
+    cat_each_phy mt76/rx_drop_stats
 }
 
 dump_tr_info() {
-    do_cmd "cat /sys/kernel/debug/ieee80211/phy0/mt76/tr_info"
+    cat_each_phy mt76/tr_info
 }
 
 dump_twt_info() {
-    do_cmd "cat /sys/kernel/debug/ieee80211/phy0/mt76/twt_stats"
+    cat_each_phy mt76/twt_stats
 }
 
 dump_ser_status() {
-    do_cmd "echo 0 > /sys/kernel/debug/ieee80211/phy0/mt76/band0/sys_recovery" # FW
-    do_cmd "cat /sys/kernel/debug/ieee80211/phy0/mt76/band0/sys_recovery" # Driver
+    local phy f
+
+    for phy in /sys/kernel/debug/ieee80211/phy*; do
+        # sys_recovery is either under mt76/band0/ or directly under mt76/
+        f="$phy/mt76/band0/sys_recovery"
+        [ -f "$f" ] || f="$phy/mt76/sys_recovery"
+        [ -f "$f" ] || continue
+        if [ "$command_timeout" = "0" ]
+        then
+            do_cmd "echo 0 > $f" # FW
+            sleep 1
+            dmesg | tail -n 200 | grep "ieee80211 $(basename $phy): WM"
+        fi
+        do_cmd "cat $f" # Driver
+    done
 }
 
 dump_sta_info() {
-    do_cmd "cat /sys/kernel/debug/ieee80211/phy0/mt76/sta_info"
+    local f
+    for f in /sys/kernel/debug/ieee80211/phy*/mt76/sta_info; do
+        [ -f "$f" ] || continue
+        [ -f "${f%sta_info}wtbl_query_cr" ] &&
+            echo $command_timeout > "${f%sta_info}wtbl_query_cr"
+        do_cmd "cat $f"
+    done
 }
 
 dump_wm_info() {
-    do_cmd "cat /sys/kernel/debug/ieee80211/phy0/mt76/fw_wm_info"
+    cat_each_phy mt76/fw_wm_info
 }
 
 dump_wed_rxinfo() {
@@ -155,7 +354,9 @@ dump_wed_cfg() {
 }
 
 per_10_min_work() {
-    dump_connection_info
+    do_cmd "dump_fw_timestamp"
+    [ "$command_timeout" = "0" ] && do_cmd "dump_connection_info"
+    do_cmd "dump_per_vif_sta_info"
     dump_sta_info
 
     local i=0
@@ -190,7 +391,7 @@ per_60_min_work() {
     while [ $i -lt $max ]
     do
         dump_wm_info
-	dump_wed_cfg
+        dump_wed_cfg
 
         true $(( i++ ))
         sleep 1
@@ -198,11 +399,18 @@ per_60_min_work() {
 }
 
 counter=0
-
+command_timeout=0
+[ $(dmesg | grep -c -e 'Message .* (seq.*) timeout' \
+                    -e 'Failed to send scs mcu cmd' \
+                    -e 'Failed to update noise floor') -gt 3 ] && command_timeout=1
 dump_board_info
 
 while true; do
     echo "===== $(date '+%Y-%m-%d %H:%M:%S') ====="
+    command_timeout=0
+    [ $(dmesg | grep -c -e 'Message .* (seq.*) timeout' \
+                        -e 'Failed to send scs mcu cmd' \
+                        -e 'Failed to update noise floor') -gt 3 ] && command_timeout=1
     # works for every 10-minute
     per_10_min_work
 

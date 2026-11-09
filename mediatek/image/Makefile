@@ -22,7 +22,7 @@ define Device/Default
   KERNEL_INITRAMFS = kernel-bin | lzma | \
 	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd
   KERNEL_LOADADDR = $(loadaddr-y)
-  FILESYSTEMS := squashfs
+  FILESYSTEMS := squashfs erofs
   DEVICE_DTS_DIR := $(DTS_DIR)
   NETGEAR_ENC_MODEL :=
   NETGEAR_ENC_REGION :=
@@ -60,21 +60,33 @@ define Build/append-opteenode
 	$(STAGING_DIR_HOSTPKG)/bin/fdtput $(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb "/reserved-memory/secmon@43000000" \
 		-tx reg 0 0x43000000 0 $(shell printf "%#x" $$((0x570000 \
 		$(if $(CONFIG_OPTEE_CORE_RESERVED_SHMEM),+ $(CONFIG_OPTEE_RESERVED_SHMEM_SIZE),))))
-	$(STAGING_DIR_HOSTPKG)/bin/fdtput $(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb /firmware -cp
-	$(STAGING_DIR_HOSTPKG)/bin/fdtput $(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb /firmware/optee -cp
-	$(STAGING_DIR_HOSTPKG)/bin/fdtput $(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb /firmware/optee -ts compatible "linaro,optee-tz"
-	$(STAGING_DIR_HOSTPKG)/bin/fdtput $(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb /firmware/optee -ts method "smc"
-	$(STAGING_DIR_HOSTPKG)/bin/fdtput $(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb /firmware/optee -ts status "okay"
+endef
+
+define fdt-patch-all-rootdev
+	$(TOPDIR)/scripts/fdt-patch-rootdev.sh $(STAGING_DIR_HOSTPKG) \
+		$(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb $(1) $(2) $(3)
+	$(foreach dts,$(DEVICE_DTS_OVERLAY), \
+		$(call locked,$(TOPDIR)/scripts/fdt-patch-rootdev.sh $(STAGING_DIR_HOSTPKG) \
+				$(KDIR)/image-$(firstword $(dts)).dtbo $(1) $(2) $(3),fdt-patch-rootdev-$(dts));)
 endef
 
 # build squashfs-hashed
 define Build/squashfs-hashed
 	$(TOPDIR)/scripts/make-squashfs-hashed.sh \
-		$(ROOTFS/$(FILESYSTEMS)/$(DEVICE_NAME)) \
+		$(ROOTFS/squashfs/$(DEVICE_NAME)) \
 		$(STAGING_DIR_HOSTPKG) \
-		$(ROOTFS/$(FILESYSTEMS)/$(DEVICE_NAME))-hashed-summary
-	fdt-patch-dm-verify $(ROOTFS/$(FILESYSTEMS)/$(DEVICE_NAME))-hashed-summary \
-		$(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb $(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb
+		$(ROOTFS/squashfs/$(DEVICE_NAME))-hashed-summary
+endef
+
+define Build/fdt-patch-dm-verity
+	fdt-patch-dm-verify $(ROOTFS/squashfs/$(DEVICE_NAME))-hashed-summary \
+		$(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb $(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb /dev/fit0
+	$(call fdt-patch-all-rootdev,bootargs-append,/dev/dm-0,0)
+endef
+
+define Build/prepare-dm-verity
+	$(call Build/squashfs-hashed)
+	$(call Build/fdt-patch-dm-verity)
 endef
 
 define hkdf
@@ -98,23 +110,22 @@ define Image/fw-enc-key-derive
 endef
 
 define Build/change-rootdev-to-ramdisk
-	$(STAGING_DIR_HOSTPKG)/bin/fdtget -t s \
-		$(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb /chosen bootargs | \
-		sed "s/root=[^ ]*/root=\/dev\/ram/" | xargs -I {} \
-	$(STAGING_DIR_HOSTPKG)/bin/fdtput -t s \
-		$(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb /chosen bootargs "{}"
+	$(TOPDIR)/scripts/fdt-patch-rootdev.sh $(STAGING_DIR_HOSTPKG) \
+		$(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb bootargs /dev/ram 1
+	$(call fdt-patch-all-rootdev,bootargs-append,/dev/ram,0)
 endef
 
 define Build/secure-boot
 	$(if $(CONFIG_MTK_SECURE_BOOT), \
-		$(if $(CONFIG_MTK_FW_ENC_USE_RAMDISK),,$(call Build/squashfs-hashed)))
-	$(if $(CONFIG_PACKAGE_optee-mediatek),$(call Build/append-opteenode))
+		$(if $(CONFIG_MTK_FW_ENC_USE_RAMDISK),,$(call Build/prepare-dm-verity)))
+	$(if $(filter-out mt7987%, $(DEVICE_DTS)), \
+		$(if $(CONFIG_PACKAGE_optee-client),$(call Build/append-opteenode)))
 	$(if $(CONFIG_MTK_FW_ENC_USE_RAMDISK),$(call Build/change-rootdev-to-ramdisk))
 endef
 
 define Build/secure-boot-initramfs
-	$(if $(CONFIG_PACKAGE_optee-mediatek),$(call Build/append-opteenode))
+	$(if $(filter-out mt7987%, $(DEVICE_DTS)), \
+		$(if $(CONFIG_PACKAGE_optee-client),$(call Build/append-opteenode)))
 endef
 
 $(eval $(call BuildImage))
-
