@@ -10,13 +10,13 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=iw
 PKG_VERSION:=6.17
 PKG_RELEASE:=1
- 
+
 PKG_SOURCE_URL:=https://github.com/mediatek/softmac_iw
 PKG_SOURCE_PROTO:=git
-PKG_SOURCE_VERSION:=mp4.3-6.12
+PKG_SOURCE_VERSION:=wifi8-6.12-alpha
 PKG_SOURCE_HASH:=skip
+PKG_VERSION:=6.12
 
-PKG_VERSION:=4.3.6.12
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 PKG_LICENSE:=GPL-2.0
 PKG_CPE_ID:=cpe:/a:kernel:iw

@@ -8,11 +8,11 @@ PKG_LICENSE_FILES:=
 
 PKG_SOURCE_URL:=https://github.com/mediatek/softmac_mt76
 PKG_SOURCE_PROTO:=git
-PKG_SOURCE_DATE:=2026-03-13
-PKG_SOURCE_VERSION:=mp4.3-6.12
+PKG_SOURCE_VERSION:=wifi8-6.12-alpha
+PKG_SOURCE_DATE:=2026-11-04
 PKG_MIRROR_HASH:=skip
+PKG_VERSION:=6.12
 
-PKG_VERSION:=4.3.6.12
 PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 PKG_USE_NINJA:=0
 PKG_BUILD_PARALLEL:=1
@@ -318,6 +318,22 @@ define KernelPackage/mt7921e
   AUTOLOAD:=$(call AutoProbe,mt7921e)
 endef
 
+define KernelPackage/mt7999e
+  $(KernelPackage/mt76-default)
+  TITLE:=MediaTek MT7999/MT7992/MT7990 wireless driver
+  DEPENDS+=@PCI_SUPPORT +kmod-mt76-connac +kmod-hwmon-core +@DRIVER_11AX_SUPPORT \
+  	   +@KERNEL_RELAY +@DRIVER_11BE_SUPPORT +@DRIVER_11BN_SUPPORT
+  FILES:= $(PKG_BUILD_DIR)/mt7999/mt7999e.ko
+  AUTOLOAD:=$(call AutoProbe,mt7999e)
+  MODPARAMS.mt7999e:=wed_enable=1
+endef
+
+define KernelPackage/mt7999-firmware
+  $(KernelPackage/mt76-default)
+  TITLE:=MediaTek MT7999 firmware
+  DEPENDS+=+kmod-mt7999e
+endef
+
 define KernelPackage/mt7996e
   $(KernelPackage/mt76-default)
   TITLE:=MediaTek MT7996/MT7992/MT7990 wireless driver
@@ -524,6 +540,9 @@ ifdef CONFIG_PACKAGE_kmod-mt7925u
 endif
 ifdef CONFIG_PACKAGE_kmod-mt7925e
   PKG_MAKE_FLAGS += CONFIG_MT7925E=m
+endif
+ifdef CONFIG_PACKAGE_kmod-mt7999e
+  PKG_MAKE_FLAGS += CONFIG_MT7999E=m
 endif
 
 PKG_YEAR:=$(shell echo $(PKG_SOURCE_DATE) | cut -d'-' -f1 | cut -c3-4)
@@ -757,6 +776,15 @@ define KernelPackage/mt7996-233-firmware/install
 		$(1)/lib/firmware/mediatek/mt7996
 endef
 
+define KernelPackage/mt7999-firmware/install
+	$(INSTALL_DIR) $(1)/lib/firmware/mediatek/mt7999
+	cp \
+		$(PKG_BUILD_DIR)/firmware/mt7999/mt7999_fw.bin \
+		$(PKG_BUILD_DIR)/firmware/mt7999/mt7999_fw_tm.bin \
+		$(PKG_BUILD_DIR)/firmware/mt7999/mt7999_eeprom.bin \
+		$(1)/lib/firmware/mediatek/mt7999
+endef
+
 define Package/mt76-test/install
 	mkdir -p $(1)/usr/sbin
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/tools/mt76-test $(1)/usr/sbin
@@ -813,5 +841,7 @@ $(eval $(call KernelPackage,mt7992-23-firmware))
 $(eval $(call KernelPackage,mt7996-firmware-common))
 $(eval $(call KernelPackage,mt7996-firmware))
 $(eval $(call KernelPackage,mt7996-233-firmware))
+$(eval $(call KernelPackage,mt7999e))
+$(eval $(call KernelPackage,mt7999-firmware))
 $(eval $(call KernelPackage,mt76))
 $(eval $(call BuildPackage,mt76-test))
