@@ -89,7 +89,7 @@ mtk_secure_prepare() {
 change_feed_mtk_revision() {
     echo -e "\033[1;32m === Hack feed_mtk to latest revision... ===\033[0m"
     REPO_URL="https://github.com/mediatek/prplos-feed-mediatek"
-    BRANCH="main"
+    BRANCH="prplos-24.10-wifi8-6.12"
     YAML_FILE="profiles/mtk_filogic.yml"
 
     # Get the latest commit hash from the specified branch
@@ -127,9 +127,9 @@ echo -e "\033[1;32m === prplos_cmd command: ${prplos_cmd} === \033[0m"
 echo -e "\033[1;32m === Executing prplos_cmd command...=== \033[0m"
 $prplos_cmd
 
-mtk_secure_prepare
-mtk_secure_sdk_patch
-mtk_secure_feed_patch
+#mtk_secure_prepare
+#mtk_secure_sdk_patch
+#mtk_secure_feed_patch
 
 # Create symbolic link
 if test -d "${prplos_root}/../dl"; then

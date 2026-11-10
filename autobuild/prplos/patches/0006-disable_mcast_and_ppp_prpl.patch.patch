@@ -1,0 +1,35 @@
+diff --git a/profiles/prpl.yml b/profiles/prpl.yml
+index 674ce7381b..5944a3e5c5 100644
+--- a/profiles/prpl.yml
++++ b/profiles/prpl.yml
+@@ -46,14 +46,10 @@ packages:
+   - lighttpd-mod-fastcgi
+   - lighttpd-mod-openssl
+   - lua-amx
+-  - mcastd-core
+-  - mcastd-noforward
+-  - mcastd-routing
+   - miniupnpd-prpl
+   - mod-autosensing
+   - mod-busstats
+   - mod-httpaccess-lighttpd
+-  - mod-ppp-daemon
+   - mod-ra-radvd
+   - mod-routing-dhcp
+   - mod-wanmgr-sfp
+@@ -78,7 +74,6 @@ packages:
+   - tr181-ipdiagnostics
+   - tr181-powerstatus
+   - tr181-logical
+-  - tr181-mcastd
+   - tr181-mqtt
+   - tr181-mqttbroker
+   - tr181-neighbordiscovery
+@@ -95,7 +90,6 @@ packages:
+   - wifi-scheduler
+ 
+ diffconfig: |
+-          CONFIG_PACKAGE_ppp-prpl=y
+           # CONFIG_PACKAGE_dnsmasq is not set
+           # CONFIG_LIGHTTPD_CRYPTOLIB_MBEDTLS is not set
+           CONFIG_LIGHTTPD_CRYPTOLIB_OPENSSL=y

@@ -1,0 +1,22 @@
+From f799b467bd336d3eedff969fa349333223842d2b Mon Sep 17 00:00:00 2001
+From: Rex Lu <rex.lu@mediatek.com>
+Date: Thu, 25 Jun 2026 13:48:09 +0800
+Subject: [PATCH] add tmp kernel6-12 version for build pass
+
+Change-Id: I51e98f80aa3933390c1af58a65e18ed3243d2865
+---
+ target/linux/generic/kernel-6.12 | 2 ++
+ 1 file changed, 2 insertions(+)
+ create mode 100755 target/linux/generic/kernel-6.12
+
+diff --git a/target/linux/generic/kernel-6.12 b/target/linux/generic/kernel-6.12
+new file mode 100755
+index 0000000..42b2621
+--- /dev/null
++++ b/target/linux/generic/kernel-6.12
+@@ -0,0 +1,2 @@
++LINUX_VERSION-6.12 = .85
++LINUX_KERNEL_HASH-6.12.85 = e35ac999f40a6874493d8d60f33f1150d7a89ae5841c428da82257fbcd070aed
+-- 
+2.45.2
+
