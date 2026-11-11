@@ -20,36 +20,34 @@ cd prplos
 #### 2. prplOS MTK Changes (Extra Patches)
 Additional patches need to be applied.
 
-**0001-prplos4.0_mozart_profile.patch**
+**0001-prplos4.1_mozart_profile.patch**
 - Fix package dependency issues (WiFi scripts).
 - Add the mtk_filogic profile and necessary package.
 
-**0002-gen-fit-fix.patch**
-- Fix random rootfs corruption in FIT image
-
-**0003-add-netfilter-netlink-ftnl-package.patch**
+**0002-add-netfilter-netlink-ftnl-package.patch**
 - For manually deleting flow rule entries.
 
-**0004-package-kernel-add-airoha-an8801sb-phy.patch**
+**0003-package-kernel-add-airoha-an8801sb-phy.patch**
 - Add phy-airoha-an8801sb
 
-**0005-uboot-envtools.patch**
-- For dual image necessary patch
-
-**0006-boot-uboot-mediatek-fix-build-stop-caused-by-serial-config.patch**
+**0005-boot-uboot-mediatek-fix-build-stop-caused-by-serial-config.patch**
 - Fix build stop on uboot-mediatek
 
-**0007-set-numeric-owner-and-group-to-root.patch**
-- Fix checkout source fail when download tarball from internet fail 
+**0006-disable_mcast_and_ppp_prpl.patch**
+- disable macst package to avoid crash during bring up
+- disable ppp package to avoid compile error on kernel 6.12
+
+**0007-add-tmp-kernel6-12-version-for-build-pass.patch**
+- Add a tmp kernel6.12 version into target/linux/generic otherwirse prplos will select kernel 6.6 version
 ```
-git clone https://github.com/mediatek/prplos-feed-mediatek -b main
+git clone https://github.com/mediatek/prplos-feed-mediatek -b prplos-24.10-wifi8-6.12
 for patch in prplos-feed-mediatek/autobuild/prplos/patches/*.patch; do patch -p1 < "$patch"; done
 ```
 
 #### 3. Update the mtk_filogic.yml File
 Select the fixed revision or just to follow the latest revision, execute the following command:
 ```
-sed -i "s/revision: .*/revision: $(git ls-remote https://github.com/mediatek/prplos-feed-mediatek refs/heads/main | awk '{print $1}')/" ./profiles/mtk_filogic.yml
+sed -i "s/revision: .*/revision: $(git ls-remote https://github.com/mediatek/prplos-feed-mediatek refs/heads/prplos-24.10-wifi8-6.12 | awk '{print $1}')/" ./profiles/mtk_filogic.yml
 ```
 
 This command retrieves the latest commit hash from the master branch of the specified remote repository and updates the revision field in the mtk_filogic.yml file accordingly.
@@ -66,7 +64,7 @@ You should see an output similar to the following, indicating the new revision:
 feeds:
   - name: feed_mediatek
     uri: https://github.com/mediatek/prplos-feed-mediatek
-    tracking_branch: main
+    tracking_branch: prplos-24.10-wifi8-6.12
     revision: e3369a85405b1e951c462b26f851389fce807b40
 ```
 
@@ -96,18 +94,14 @@ Apply secure feeds patches:
 for patch in prplos-feed-mediatek/autobuild/prplos/secure/patches-feeds/*.patch; do patch -p1 < "$patch"; done
 ```
 
-#### 6. Linux-firmware package clean/prepare
-```bash
-make package/feeds/feed_mediatek/linux-firmware/{clean,prepare}
-```
 
-#### 7. Build prplOS image.
+#### 6. Build prplOS image.
 ```bash
 make -j32
 ```
 You can add the flag V=s to this command for more verbose output in case of problems.
 
-#### 8. Check the Final Image
+#### 7. Check the Final Image
 As a result, you will get a full prplOS image with prplMesh for your platform.
 These can be used to upgrade the image on your target using uboot or sysupgrade.
 
