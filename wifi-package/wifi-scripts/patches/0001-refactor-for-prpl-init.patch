@@ -1,7 +1,7 @@
-diff --git b/files/lib/wifi/mac80211.uc a/files/lib/wifi/mac80211.uc
-index 8617b4b..eb3fb2c 100644
---- b/files/lib/wifi/mac80211.uc
-+++ a/files/lib/wifi/mac80211.uc
+diff --git a/files/lib/wifi/mac80211.uc b/files/lib/wifi/mac80211.uc
+index 0f5f333..7604455 100644
+--- a/files/lib/wifi/mac80211.uc
++++ b/files/lib/wifi/mac80211.uc
 @@ -34,7 +34,6 @@ function radio_exists(path, macaddr, phy, radio) {
  }
  
@@ -10,7 +10,7 @@ index 8617b4b..eb3fb2c 100644
  	let info = phy.info;
  	let has_mlo = false;
  
-@@ -125,9 +124,6 @@ for (let phy_name, phy in board.wlan) {
+@@ -118,9 +117,6 @@ for (let phy_name, phy in board.wlan) {
  		if (length(info.radios) > 0)
  			id += `\nset ${s}.radio='${radio.index}'`;
  
@@ -20,7 +20,7 @@ index 8617b4b..eb3fb2c 100644
  		let disabled = getenv("MT76_ENV_WM_TM") ? 1 : 0;
  		let noscan = 0;
  		let mbssid = 0;
-@@ -136,22 +132,26 @@ for (let phy_name, phy in board.wlan) {
+@@ -129,22 +125,26 @@ for (let phy_name, phy in board.wlan) {
  		let encryption = "none";
  		let mbo = 0;
  		let ssid = "";
@@ -50,7 +50,7 @@ index 8617b4b..eb3fb2c 100644
  		}
  
  		print(`set ${s}=wifi-device
-@@ -193,42 +193,23 @@ set ${si}.assocresp_elements='${assocresp_elements}'
+@@ -187,42 +187,23 @@ set ${si}.assocresp_elements='${assocresp_elements}'
  set ${si}.sae_pwe=2
  set ${si}.ieee80211w=2
  `);
@@ -101,19 +101,20 @@ index 8617b4b..eb3fb2c 100644
  	commit = true;
  }
  
-diff --git b/files/sbin/wifi a/files/sbin/wifi
-index ea6cb25..e633be6 100755
---- b/files/sbin/wifi
-+++ a/files/sbin/wifi
-@@ -66,7 +66,6 @@ wifi_config() {
+diff --git a/files/sbin/wifi b/files/sbin/wifi
+index cd2cbee..01692af 100755
+--- a/files/sbin/wifi
++++ b/files/sbin/wifi
+@@ -65,8 +65,6 @@ wifi_config() {
+ 	# Add sleep to prevent parsing before wifi modules get ready
  	sleep 1
  
- 	[ -e /tmp/.config_pending ] && return
 -	ucode /usr/share/hostap/wifi-detect.uc
- 
- 	if (dmesg | grep -q "WM_TM"); then
+-
+ 	fw_log=$(dmesg | grep -E "WM(_TM)? Firmware Version:|Mode:" | tail -n 1)
+ 	if [[ "$fw_log" == *WM_TM* || "$fw_log" == *Testmode* ]]; then
  		export MT76_ENV_WM_TM=1
-@@ -85,8 +84,12 @@ wifi_config() {
+@@ -87,8 +85,12 @@ wifi_config() {
  		export MT76_ENV_RANDOM_MAC_BYTES=${macaddr}
  	fi
  

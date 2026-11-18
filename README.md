@@ -1,14 +1,12 @@
 ## feed-mediatek
-This prplOS feed is for MediaTek **Kernel6.6** targets platform.
+This prplOS feed is for MediaTek **Kernel6.12** targets platform.
 
 ## Description
-This repository can support [filogic880](https://www.mediatek.com/products/broadband-wifi/mediatek-filogic-880) 
-and [filogic860](https://www.mediatek.com/products/broadband-wifi/mediatek-filogic-860)
-and [filogic850](https://www.mediatek.com/products/broadband-wifi/mediatek-filogic-850) series chipset.
+This repository can support Filogic8800 Wi-Fi8 series chipsets. 
 However you shall know the feature sets would be limited by the Prpl Feed Package readiness. (Ex: Wi-Fi7 MLO and Secure Boot..) 
 
 ## Getting Started with feed-mediatek
-Based on 2026.03 PrplOS repository status, the latest branch of mainline is latest-24.10. So we take this branch as an example.
+Based on 2026.11 PrplOS repository status, the latest branch of mainline is latest-24.10. So we take this branch as an example.
 Please be noted this prpl mediatek feed shall fit after PrplOS4.1 versions.
 
 #### 1. Clone prplOS
@@ -74,34 +72,13 @@ feeds:
 ```
 Note: to include extra developer tools in the final image (tcpdump, strace, gdb), you can add "debug" as an extra profile while invoking the gen_config.py script.
 
-#### 5. Secure Boot Related Changes (Skip this feature if you don't need it)
-Add secure boot related tools and scripts:
-
-```bash
-cp -r ./prplos-feed-mediatek/autobuild/prplos/secure/tools/* ./tools
-cp -r ./prplos-feed-mediatek/autobuild/prplos/secure/scripts/* ./scripts
-```
-
-Apply secure SDK patches:
-
-```bash
-for patch in prplos-feed-mediatek/autobuild/prplos/secure/patches-base/*.patch; do patch -p1 < "$patch"; done
-```
-
-Apply secure feeds patches:
-
-```bash
-for patch in prplos-feed-mediatek/autobuild/prplos/secure/patches-feeds/*.patch; do patch -p1 < "$patch"; done
-```
-
-
-#### 6. Build prplOS image.
+#### 5. Build prplOS image.
 ```bash
 make -j32
 ```
 You can add the flag V=s to this command for more verbose output in case of problems.
 
-#### 7. Check the Final Image
+#### 6. Check the Final Image
 As a result, you will get a full prplOS image with prplMesh for your platform.
 These can be used to upgrade the image on your target using uboot or sysupgrade.
 
@@ -111,13 +88,12 @@ These can be used to upgrade the image on your target using uboot or sysupgrade.
 ![feed_mediatek_layout](feed_mtk_4.1_layout.png)
 
 ## Feed-Mediatek Prpl Release
-- Date: 2026-03-25
+- Date: 2026-11-18
 - Modified By: Evelyn Tsai (evelyn.tsai@mediatek.com)
 ### Release History
 | Date       | OpenWrt Source   |
 |------------|------------------|
-| 2026.03.25 | Sync from [OpenWrt WiFi7 MP4.3 Release](https://github.com/mediatek/mtk-openwrt-feeds/blob/main/autobuild/unified/Readme-6.12.md#wi-fi-7-latest-release-version) |
-| 2025.09.23 | Sync from [OpenWrt WiFi7 MP4.2 Release](https://github.com/mediatek/mtk-openwrt-feeds/blob/main/autobuild/unified/Readme-6.6.md#wi-fi-7-latest-release-version) |
+| 2026.11.18 | Sync from [OpenWrt WiFi8_Alpha Release](https://github.com/mediatek/mtk-openwrt-feeds/blob/main/autobuild/unified/Readme-6.12.md#wi-fi-8-latest-release-version) |
 
 ## pWHM Version status
 | pWHM version | Status |
@@ -169,4 +145,4 @@ These patches do not guarantee quality and have only been verified to pass basic
 For a complete pWHM integration that meets commercial quality standards, please ensure it is performed by a third-party software integration vendor.
 
 ## Roadmap
-Next Revision Release: around 2026/Q1/E ~ 2026/Q2/B for WiFi7 R2
+Next Revision Release: around 2027/Q2/B for WiFi8
